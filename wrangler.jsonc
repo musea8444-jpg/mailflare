@@ -4,6 +4,7 @@
 	"main": "./worker.ts",
 	"compatibility_date": "2026-05-20",
 	"keep_vars": true,
+	"vars": { "SYSTEM_EMAIL_FROM": "musharrif.iftikhar@pulsehivehq.page", "GITHUB_UPDATE_REPO": "musea8444-jpg/mailflare" },
 	"compatibility_flags": [
 		"nodejs_compat",
 		"global_fetch_strictly_public"
