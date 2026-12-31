@@ -1,0 +1,66 @@
+name: Plugin Update
+
+on:
+  workflow_dispatch:
+    inputs:
+      plugin_id:
+        description: 'Plugin id to install or update'
+        required: true
+      version:
+        description: 'Plugin version, or latest'
+        required: false
+        default: 'latest'
+      operation:
+        description: 'install, update, or remove'
+        required: false
+        default: 'install'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: plugin-update
+  cancel-in-progress: false
+
+jobs:
+  plugin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout current repo
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Apply plugin operation
+        env:
+          PLUGIN_ID: ${{ inputs.plugin_id }}
+          PLUGIN_VERSION: ${{ inputs.version }}
+          PLUGIN_OPERATION: ${{ inputs.operation }}
+        run: |
+          set -euo pipefail
+          node scripts/plugin-update.mjs \
+            --plugin "$PLUGIN_ID" \
+            --version "$PLUGIN_VERSION" \
+            --operation "$PLUGIN_OPERATION"
+
+      - name: Commit plugin change
+        env:
+          PLUGIN_ID: ${{ inputs.plugin_id }}
+          PLUGIN_OPERATION: ${{ inputs.operation }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No plugin changes to commit"
+          else
+            git commit -m "Plugin $PLUGIN_OPERATION: $PLUGIN_ID"
+            git push
+          fi
