@@ -1,0 +1,85 @@
+name: Dashboard Update
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: 'Release tag or branch to update to'
+        required: true
+        default: 'main'
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: dashboard-update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout current repo
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Download upstream release
+        env:
+          TARGET: ${{ inputs.target }}
+        run: |
+          set -euo pipefail
+          if [[ "$TARGET" == v* ]]; then
+            URL="https://github.com/coworkinc/mailflare/archive/refs/tags/${TARGET}.tar.gz"
+          else
+            URL="https://github.com/coworkinc/mailflare/archive/refs/heads/${TARGET}.tar.gz"
+          fi
+          echo "Downloading $URL"
+          curl -fL "$URL" -o /tmp/upstream.tar.gz
+          mkdir -p /tmp/upstream
+          tar -xzf /tmp/upstream.tar.gz -C /tmp/upstream --strip-components=1
+
+      - name: Preserve local configuration
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/preserve
+          for path in wrangler.jsonc package-lock.json deploy; do
+            if [ -e "$path" ]; then
+              cp -a "$path" "/tmp/preserve/"
+              echo "Preserved $path"
+            fi
+          done
+
+      - name: Replace source with upstream
+        run: |
+          set -euo pipefail
+          find . -mindepth 1 -maxdepth 1 ! -name '.git' -exec rm -rf {} +
+          cp -a /tmp/upstream/. .
+
+      - name: Restore local configuration
+        run: |
+          set -euo pipefail
+          for path in wrangler.jsonc package-lock.json deploy; do
+            if [ -e "/tmp/preserve/$path" ]; then
+              rm -rf "$path"
+              cp -a "/tmp/preserve/$path" "$path"
+              echo "Restored $path"
+            fi
+          done
+
+      - name: Commit update
+        env:
+          TARGET: ${{ inputs.target }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No changes to commit"
+          else
+            git commit -m "Update to $TARGET"
+            git push
+          fi
